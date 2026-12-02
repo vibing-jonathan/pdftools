@@ -3,21 +3,29 @@ import * as pdfjs from 'pdfjs-dist';
 import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import Sortable from 'sortablejs';
 import { LEVELS, Cancelled, buildOriginal, buildCompressed, formatBytes } from './export.js';
+import { PAGE_SIZES, drawItems, clearImages } from './items.js';
+import { createEditor } from './editor.js';
 
 pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
 
 const COLORS = ['#4f46e5', '#0891b2', '#16a34a', '#d97706', '#db2777', '#7c3aed', '#dc2626', '#0d9488'];
+const BLANK_COLOR = '#a1a1aa';
 const THUMB_W = 160;
 const THUMB_H = 208;
 
 const $ = (id) => document.getElementById(id);
 const els = {
+  empty: $('empty'),
   dropzone: $('dropzone'),
   workspace: $('workspace'),
   grid: $('grid'),
   files: $('files'),
   input: $('file-input'),
   add: $('add-btn'),
+  addPage: $('addpage-btn'),
+  pageMenu: $('page-menu'),
+  blankSize: $('blank-size'),
+  blankBtn: $('blank-btn'),
   clear: $('clear-btn'),
   exportBtn: $('export-btn'),
   status: $('status'),
@@ -27,20 +35,27 @@ const els = {
   dialogSub: $('export-sub'),
   options: $('export-options'),
   progress: $('export-progress'),
+  exportWarn: $('export-warn'),
   download: $('export-download'),
   cancel: $('export-cancel'),
 };
 
 // Loaded source files: id -> { id, name, bytes, pdf (pdf.js doc), color, pageCount }
 const docs = new Map();
-// Current output order: [{ key, docId, index }]
+// Current output order. Each page is either a page of a loaded PDF (docId, index)
+// or a blank page (docId: null, width, height). `items` holds added text/images,
+// `rev` increases with every edit.
+// { key, docId, index, width?, height?, items: [], rev }
 let pages = [];
-// Page DOM elements, cached so thumbnails are only rendered once
+// Page DOM elements, cached so thumbnails are only rendered when needed
 const pageEls = new Map();
 const selected = new Set();
 let anchorKey = null;
 let undoSnapshot = null;
 let nextDocId = 1;
+let nextPageKey = 1;
+
+const newPage = (props) => ({ key: `p${nextPageKey++}`, docId: null, index: 0, items: [], rev: 0, ...props });
 
 /* ---------- Loading ---------- */
 
@@ -49,7 +64,7 @@ async function addFiles(fileList) {
     (f) => f.type === 'application/pdf' || f.name.toLowerCase().endsWith('.pdf'),
   );
   if (!files.length) {
-    showToast('Only PDF files are supported');
+    showToast('Only PDF files can be added here — open a page in the editor to add images');
     return;
   }
 
@@ -70,9 +85,7 @@ async function addFiles(fileList) {
         pageCount: pdf.numPages,
       };
       docs.set(id, doc);
-      for (let i = 0; i < pdf.numPages; i++) {
-        pages.push({ key: `${id}:${i}`, docId: id, index: i });
-      }
+      for (let i = 0; i < pdf.numPages; i++) pages.push(newPage({ docId: id, index: i }));
     } catch (err) {
       console.error(err);
       failed.push(file.name);
@@ -81,6 +94,76 @@ async function addFiles(fileList) {
   setBusy(false);
   if (failed.length) showToast(`Couldn't open ${failed.join(', ')}`);
   render();
+}
+
+// Page size in points, as displayed (rotation applied)
+async function ensureSize(p) {
+  if (!p.width) {
+    const page = await docs.get(p.docId).pdf.getPage(p.index + 1);
+    const vp = page.getViewport({ scale: 1 });
+    p.width = vp.width;
+    p.height = vp.height;
+  }
+  return p;
+}
+
+/* ---------- Blank pages ---------- */
+
+function sizeFor(sizeId, orientation) {
+  const s = PAGE_SIZES.find((x) => x.id === sizeId) ?? PAGE_SIZES[0];
+  return orientation === 'landscape' ? { width: s.height, height: s.width } : { width: s.width, height: s.height };
+}
+
+function insertBlankAfter(after, size) {
+  const p = newPage(size);
+  const i = after ? pages.indexOf(after) : -1;
+  pages = i === -1 ? [...pages, p] : [...pages.slice(0, i + 1), p, ...pages.slice(i + 1)];
+  return p;
+}
+
+// Adds a blank page after the last selected page (or at the end) and opens it
+function addBlankPage(size) {
+  const lastSelected = [...pages].reverse().find((p) => selected.has(p.key));
+  const p = insertBlankAfter(lastSelected ?? pages[pages.length - 1], size);
+  render();
+  editor.open(p);
+}
+
+function buildPageMenu() {
+  const title = document.createElement('div');
+  title.className = 'menu-title';
+  title.textContent = 'Insert blank page';
+  const rows = PAGE_SIZES.map((s) => {
+    const row = document.createElement('div');
+    row.className = 'menu-row';
+    row.innerHTML = `<span class="menu-name">${s.name}</span>`;
+    for (const orientation of ['portrait', 'landscape']) {
+      const btn = document.createElement('button');
+      btn.className = 'menu-btn';
+      btn.setAttribute('role', 'menuitem');
+      btn.title = `${s.name} ${orientation}`;
+      const [w, h] = orientation === 'portrait' ? [10, 14] : [14, 10];
+      btn.innerHTML = `<svg width="16" height="16" viewBox="0 0 16 16"><rect x="${(16 - w) / 2}" y="${(16 - h) / 2}" width="${w}" height="${h}" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.4"/></svg>${orientation === 'portrait' ? 'Portrait' : 'Landscape'}`;
+      btn.onclick = () => {
+        closePageMenu();
+        addBlankPage(sizeFor(s.id, orientation));
+      };
+      row.appendChild(btn);
+    }
+    return row;
+  });
+  els.pageMenu.replaceChildren(title, ...rows);
+}
+
+function togglePageMenu() {
+  const open = els.pageMenu.hidden;
+  els.pageMenu.hidden = !open;
+  els.addPage.setAttribute('aria-expanded', String(open));
+}
+
+function closePageMenu() {
+  els.pageMenu.hidden = true;
+  els.addPage.setAttribute('aria-expanded', 'false');
 }
 
 /* ---------- Rendering ---------- */
@@ -97,20 +180,28 @@ const thumbObserver = new IntersectionObserver(
 );
 
 async function renderThumb(el) {
-  const { docId, index } = el._page;
-  const doc = docs.get(docId);
+  const p = el._page;
+  const token = (el._thumbToken = (el._thumbToken || 0) + 1);
   try {
-    const page = await doc.pdf.getPage(index + 1);
-    const base = page.getViewport({ scale: 1 });
+    await ensureSize(p);
     const dpr = window.devicePixelRatio || 1;
-    const fit = Math.min(THUMB_W / base.width, THUMB_H / base.height);
-    const viewport = page.getViewport({ scale: fit * dpr });
+    const fit = Math.min(THUMB_W / p.width, THUMB_H / p.height);
+    const scale = fit * dpr;
 
     const canvas = document.createElement('canvas');
-    canvas.width = Math.floor(viewport.width);
-    canvas.height = Math.floor(viewport.height);
-    canvas.style.width = `${Math.floor(viewport.width / dpr)}px`;
-    await page.render({ canvasContext: canvas.getContext('2d'), viewport }).promise;
+    canvas.width = Math.floor(p.width * scale);
+    canvas.height = Math.floor(p.height * scale);
+    canvas.style.width = `${Math.floor(p.width * fit)}px`;
+    const ctx = canvas.getContext('2d');
+    if (p.docId != null) {
+      const page = await docs.get(p.docId).pdf.getPage(p.index + 1);
+      await page.render({ canvasContext: ctx, viewport: page.getViewport({ scale }) }).promise;
+    } else {
+      ctx.fillStyle = '#fff';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+    }
+    if (p.items.length) drawItems(ctx, p.items, scale);
+    if (token !== el._thumbToken) return; // a newer render started meanwhile
     el.querySelector('.thumb').replaceChildren(canvas);
   } catch (err) {
     console.error(err);
@@ -123,12 +214,15 @@ function createPageEl(p) {
   const el = document.createElement('div');
   el.className = 'page';
   el.dataset.key = p.key;
-  el.title = `${doc.name} — page ${p.index + 1}`;
+  el.title = doc ? `${doc.name} — page ${p.index + 1}` : 'Blank page';
   el._page = p;
   el.innerHTML = `
     <div class="thumb"><div class="placeholder"></div></div>
-    <div class="meta"><span class="dot" style="background:${doc.color}"></span><span class="label"></span></div>
-    <button class="remove" aria-label="Remove page" title="Remove page">
+    <div class="meta"><span class="dot" style="background:${doc ? doc.color : BLANK_COLOR}"></span><span class="label"></span></div>
+    <button class="edit page-btn" aria-label="Edit page" title="Edit page (or double-click)">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></svg>
+    </button>
+    <button class="remove page-btn" aria-label="Remove page" title="Remove page">
       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
     </button>`;
   thumbObserver.observe(el);
@@ -146,9 +240,10 @@ function getPageEl(p) {
 
 function render() {
   const hasPages = pages.length > 0;
-  els.dropzone.hidden = hasPages;
+  els.empty.hidden = hasPages;
   els.workspace.hidden = !hasPages;
-  els.add.hidden = els.clear.hidden = els.exportBtn.hidden = !hasPages;
+  els.add.hidden = els.addPage.hidden = els.clear.hidden = els.exportBtn.hidden = !hasPages;
+  if (!hasPages) closePageMenu();
 
   // Drop selection entries for pages that no longer exist
   const live = new Set(pages.map((p) => p.key));
@@ -169,7 +264,7 @@ function render() {
 
 function renderFileChips() {
   const counts = new Map();
-  for (const p of pages) counts.set(p.docId, (counts.get(p.docId) || 0) + 1);
+  for (const p of pages) if (p.docId != null) counts.set(p.docId, (counts.get(p.docId) || 0) + 1);
 
   els.files.replaceChildren(
     ...[...docs.values()]
@@ -214,6 +309,26 @@ function setBusy(busy, label) {
 }
 
 /* ---------- Editing ---------- */
+
+const editor = createEditor({
+  docs,
+  getPages: () => pages,
+  ensureSize,
+  insertBlankAfter,
+  toast: showToast,
+  onClose(editedKeys) {
+    render();
+    for (const key of editedKeys) {
+      const el = pageEls.get(key);
+      if (el) renderThumb(el);
+    }
+  },
+});
+
+function openEditor(key) {
+  const p = pages.find((x) => x.key === key);
+  if (p) editor.open(p);
+}
 
 function removePages(predicate, message) {
   const before = pages;
@@ -263,7 +378,7 @@ Sortable.create(els.grid, {
   animation: 180,
   ghostClass: 'sortable-ghost',
   dragClass: 'sortable-drag',
-  filter: '.remove',
+  filter: '.page-btn',
   preventOnFilter: false,
   onEnd() {
     const byKey = new Map(pages.map((p) => [p.key, p]));
@@ -282,6 +397,10 @@ els.grid.addEventListener('click', (e) => {
     return;
   }
   const key = pageEl.dataset.key;
+  if (e.target.closest('.edit')) {
+    openEditor(key);
+    return;
+  }
   if (e.target.closest('.remove')) {
     // Removing a selected page removes the whole selection
     if (selected.has(key) && selected.size > 1) {
@@ -295,6 +414,11 @@ els.grid.addEventListener('click', (e) => {
   toggleSelect(key, { range: e.shiftKey, additive: e.ctrlKey || e.metaKey });
 });
 
+els.grid.addEventListener('dblclick', (e) => {
+  const pageEl = e.target.closest('.page');
+  if (pageEl && !e.target.closest('.page-btn')) openEditor(pageEl.dataset.key);
+});
+
 /* ---------- Export ---------- */
 
 const QUALITIES = [
@@ -302,28 +426,40 @@ const QUALITIES = [
   ...LEVELS,
 ];
 
-// Builds every quality for the current page order. A finished job stays cached
-// until the page order changes, so reopening the dialog is instant.
+// Builds every quality for the current pages. A finished job stays cached
+// until the page order or any page content changes, so reopening the dialog is instant.
 let exportJob = null;
 
-const pagesSignature = () => pages.map((p) => p.key).join('|');
+const pagesSignature = () => pages.map((p) => `${p.key}@${p.rev}`).join('|');
 
 function startExportJob() {
-  const snapshot = pages.slice();
-  const job = { sig: pagesSignature(), bytes: {}, errors: {}, done: 0, total: snapshot.length, finished: false, cancelled: false };
+  const snapshot = pages.map((p) => ({ ...p, items: p.items.map((it) => ({ ...it })) }));
+  const job = {
+    sig: pagesSignature(),
+    bytes: {},
+    errors: {},
+    lossyText: false,
+    done: 0,
+    total: snapshot.length,
+    finished: false,
+    cancelled: false,
+  };
 
   (async () => {
     try {
-      job.bytes.original = await buildOriginal(snapshot, docs);
+      const result = await buildOriginal(snapshot, docs);
+      job.bytes.original = result.bytes;
+      job.lossyText = result.lossyText;
     } catch (err) {
       console.error(err);
       job.errors.original = true;
     }
     updateExportDialog();
     try {
+      if (!job.bytes.original) throw new Error('Original build failed');
       Object.assign(
         job.bytes,
-        await buildCompressed(snapshot, docs, {
+        await buildCompressed(job.bytes.original, {
           onProgress: (done) => {
             job.done = done;
             updateExportDialog();
@@ -401,6 +537,7 @@ function updateExportDialog() {
     }
   }
 
+  els.exportWarn.hidden = !job.lossyText;
   const compressedReady = LEVELS.every((l) => job.bytes[l.id] || job.errors[l.id]);
   els.progress.hidden = compressedReady;
   els.progress.querySelector('.bar span').style.width = `${(job.done / job.total) * 100}%`;
@@ -420,7 +557,8 @@ function downloadSelected() {
 }
 
 function exportName() {
-  const used = new Set(pages.map((p) => p.docId));
+  const used = new Set(pages.filter((p) => p.docId != null).map((p) => p.docId));
+  if (used.size === 0) return 'document.pdf';
   if (used.size === 1) {
     const name = docs.get([...used][0]).name.replace(/\.pdf$/i, '');
     return `${name} (edited).pdf`;
@@ -466,6 +604,28 @@ function openPicker() {
   els.input.click();
 }
 
+els.blankSize.replaceChildren(
+  ...PAGE_SIZES.map((s) => {
+    const o = document.createElement('option');
+    o.value = s.id;
+    o.textContent = s.name;
+    return o;
+  }),
+);
+// Letter is the norm in the US and Canada, A4 nearly everywhere else
+if (/^en-(US|CA)$/i.test(navigator.language)) els.blankSize.value = 'letter';
+
+els.blankBtn.addEventListener('click', () => {
+  const orientation = document.querySelector('input[name="blank-orient"]:checked').value;
+  addBlankPage(sizeFor(els.blankSize.value, orientation));
+});
+
+buildPageMenu();
+els.addPage.addEventListener('click', togglePageMenu);
+document.addEventListener('pointerdown', (e) => {
+  if (!els.pageMenu.hidden && !e.target.closest('.menu-wrap')) closePageMenu();
+});
+
 els.dropzone.addEventListener('click', openPicker);
 els.add.addEventListener('click', openPicker);
 els.input.addEventListener('change', () => addFiles(els.input.files));
@@ -486,17 +646,26 @@ els.clear.addEventListener('click', () => {
   selected.clear();
   pages = [];
   undoSnapshot = null;
+  clearImages();
+  editor.reset();
   hideToast();
   render();
 });
 
 document.addEventListener('keydown', (e) => {
-  if (!pages.length || els.dialog.open || e.target.closest('input, textarea')) return;
+  if (e.key === 'Escape' && !els.pageMenu.hidden) {
+    closePageMenu();
+    return;
+  }
+  if (editor.isOpen() || !pages.length || els.dialog.open || e.target.closest('input, textarea, select')) return;
   const mod = e.ctrlKey || e.metaKey;
   if ((e.key === 'Delete' || e.key === 'Backspace') && selected.size) {
     e.preventDefault();
     const keys = new Set(selected);
     removePages((p) => keys.has(p.key));
+  } else if (e.key === 'Enter' && selected.size === 1) {
+    e.preventDefault();
+    openEditor([...selected][0]);
   } else if (e.key === 'Escape' && selected.size) {
     selected.clear();
     render();
@@ -510,14 +679,18 @@ document.addEventListener('keydown', (e) => {
   }
 });
 
-// Window-wide file drop (ignores internal page drags, which carry no files)
+// Window-wide file drop (ignores internal page drags, which carry no files).
+// While the editor is open, dropped images go onto the current page.
 let dragDepth = 0;
 const isFileDrag = (e) => e.dataTransfer && [...e.dataTransfer.types].includes('Files');
 
 window.addEventListener('dragenter', (e) => {
   if (!isFileDrag(e)) return;
   e.preventDefault();
-  if (dragDepth++ === 0) els.overlay.hidden = false;
+  if (dragDepth++ === 0) {
+    els.overlay.querySelector('span').textContent = editor.isOpen() ? 'Drop to add images to this page' : 'Drop to add PDFs';
+    els.overlay.hidden = false;
+  }
 });
 window.addEventListener('dragover', (e) => {
   if (isFileDrag(e)) e.preventDefault();
@@ -534,7 +707,8 @@ window.addEventListener('drop', (e) => {
   e.preventDefault();
   dragDepth = 0;
   els.overlay.hidden = true;
-  addFiles(e.dataTransfer.files);
+  if (editor.isOpen()) editor.handleDrop(e.dataTransfer.files, e.clientX, e.clientY);
+  else addFiles(e.dataTransfer.files);
 });
 
 render();

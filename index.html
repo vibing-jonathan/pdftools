@@ -12,27 +12,127 @@
       <div class="actions">
         <span id="status" class="status"></span>
         <button id="add-btn" class="btn" hidden>Add PDFs</button>
+        <div class="menu-wrap">
+          <button id="addpage-btn" class="btn" aria-haspopup="menu" aria-expanded="false" hidden>Add page</button>
+          <div id="page-menu" class="menu" role="menu" hidden></div>
+        </div>
         <button id="clear-btn" class="btn ghost" hidden>Clear</button>
         <button id="export-btn" class="btn primary" hidden>Export PDF</button>
       </div>
     </header>
 
     <main>
-      <section id="dropzone" class="dropzone">
-        <div class="dz-inner">
+      <section id="empty" class="empty">
+        <div id="dropzone" class="card dropzone">
           <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M12 17v-6"/><path d="m9 14 3-3 3 3"/></svg>
           <h1>Drop PDFs here</h1>
           <p>or <button id="browse-btn" class="link">browse files</button></p>
-          <p class="hint">Merge, reorder and remove pages. Everything stays on your device.</p>
+          <p class="hint">Merge, reorder, remove and edit pages. Everything stays on your device.</p>
+        </div>
+        <div class="card blank-card">
+          <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M12 11v6M9 14h6"/></svg>
+          <h1>Start from a blank page</h1>
+          <p class="hint">Add text and images, then add more pages as you go.</p>
+          <div class="blank-form">
+            <select id="blank-size" aria-label="Page size"></select>
+            <div class="segmented" role="radiogroup" aria-label="Orientation">
+              <label><input type="radio" name="blank-orient" value="portrait" checked /><span>Portrait</span></label>
+              <label><input type="radio" name="blank-orient" value="landscape" /><span>Landscape</span></label>
+            </div>
+          </div>
+          <button id="blank-btn" class="btn primary">Create blank PDF</button>
         </div>
       </section>
 
       <section id="workspace" hidden>
         <div id="files" class="files"></div>
-        <p class="hint center">Drag pages to reorder · Click to select, Shift-click for a range · <kbd>Del</kbd> removes selected</p>
+        <p class="hint center">Drag pages to reorder · Click to select, Shift-click for a range · <kbd>Del</kbd> removes selected · Double-click a page to edit it</p>
         <div id="grid" class="grid"></div>
       </section>
     </main>
+
+    <!-- Page editor -->
+    <section id="editor" class="editor" hidden aria-label="Page editor">
+      <div class="ed-bar">
+        <div class="ed-group">
+          <button id="ed-prev" class="icon-btn" title="Previous page (PgUp)" aria-label="Previous page"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg></button>
+          <span id="ed-pageno" class="ed-pageno"></span>
+          <button id="ed-next" class="icon-btn" title="Next page (PgDn)" aria-label="Next page"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg></button>
+          <button id="ed-addpage" class="btn" title="Insert a blank page after this one, same size">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>Page
+          </button>
+        </div>
+        <div class="ed-group">
+          <button id="ed-add-text" class="btn" title="Add a text box, then click on the page to place it (T)" aria-pressed="false">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7V4h16v3M9 20h6M12 4v16"/></svg>Text
+          </button>
+          <button id="ed-add-image" class="btn" title="Add an image (you can also drop or paste one)">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21"/></svg>Image
+          </button>
+        </div>
+        <div class="ed-group">
+          <button id="ed-undo" class="icon-btn" title="Undo (Ctrl+Z)" aria-label="Undo"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg></button>
+          <button id="ed-redo" class="icon-btn" title="Redo (Ctrl+Shift+Z)" aria-label="Redo"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 14 5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/></svg></button>
+          <span class="sep"></span>
+          <button id="ed-zoom-out" class="icon-btn" title="Zoom out (Ctrl+−)" aria-label="Zoom out"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 12h14"/></svg></button>
+          <button id="ed-zoom-label" class="zoom-label" title="Fit page (Ctrl+0)"></button>
+          <button id="ed-zoom-in" class="icon-btn" title="Zoom in (Ctrl++)" aria-label="Zoom in"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button>
+          <span class="sep"></span>
+          <button id="ed-close" class="btn primary">Done</button>
+        </div>
+      </div>
+
+      <div class="ed-props">
+        <div id="props-empty" class="props-group hint">Add a text box or image. Drop or paste images straight onto the page. Double-click text to edit it.</div>
+
+        <div id="props-text" class="props-group" hidden>
+          <select id="p-font" aria-label="Font" title="Font"></select>
+          <input id="p-size" type="number" min="4" max="400" step="1" aria-label="Font size" title="Font size (pt)" />
+          <div class="btn-row">
+            <button id="p-bold" class="icon-btn tgl" title="Bold" aria-label="Bold" aria-pressed="false"><b>B</b></button>
+            <button id="p-italic" class="icon-btn tgl" title="Italic" aria-label="Italic" aria-pressed="false"><i style="font-family:Georgia,serif">I</i></button>
+            <button id="p-underline" class="icon-btn tgl" title="Underline" aria-label="Underline" aria-pressed="false"><u>U</u></button>
+          </div>
+          <label class="color" title="Text color"><input id="p-color" type="color" aria-label="Text color" /></label>
+          <div class="btn-row">
+            <button class="icon-btn tgl" data-align="left" title="Align left" aria-label="Align left"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M21 6H3M15 12H3M17 18H3"/></svg></button>
+            <button class="icon-btn tgl" data-align="center" title="Align center" aria-label="Align center"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M21 6H3M17 12H7M19 18H5"/></svg></button>
+            <button class="icon-btn tgl" data-align="right" title="Align right" aria-label="Align right"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M21 6H3M21 12H9M21 18H7"/></svg></button>
+          </div>
+          <span id="p-warn" class="warn" hidden title="The built-in PDF fonts only cover Latin characters">Some characters can't be exported and will appear as “?”</span>
+        </div>
+
+        <div id="props-image" class="props-group" hidden>
+          <button id="p-fit" class="btn small" title="Scale to fit inside the page">Fit page</button>
+          <button id="p-fill" class="btn small" title="Scale to cover the whole page (edges may be cut off)">Fill page</button>
+          <button id="p-orig" class="btn small" title="Reset to the image's own size and proportions">Original size</button>
+          <span class="hint">Shift-drag a corner to stretch</span>
+        </div>
+
+        <div id="props-common" class="props-group end" hidden>
+          <button id="p-center-h" class="icon-btn" title="Center horizontally on page" aria-label="Center horizontally"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 2v20"/><rect x="6" y="5" width="12" height="5" rx="1"/><rect x="8" y="14" width="8" height="5" rx="1"/></svg></button>
+          <button id="p-center-v" class="icon-btn" title="Center vertically on page" aria-label="Center vertically"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M2 12h20"/><rect x="5" y="6" width="5" height="12" rx="1"/><rect x="14" y="8" width="5" height="8" rx="1"/></svg></button>
+          <span class="sep"></span>
+          <button id="p-forward" class="icon-btn" title="Bring forward" aria-label="Bring forward"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 14V3M8 7l4-4 4 4"/><path d="M4 18h16M4 22h16"/></svg></button>
+          <button id="p-backward" class="icon-btn" title="Send backward" aria-label="Send backward"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v11M8 10l4 4 4-4"/><path d="M4 18h16M4 22h16"/></svg></button>
+          <span class="sep"></span>
+          <button id="p-duplicate" class="icon-btn" title="Duplicate (Ctrl+D)" aria-label="Duplicate"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M4 16V5a1 1 0 0 1 1-1h11"/></svg></button>
+          <button id="p-delete" class="icon-btn danger" title="Delete (Del)" aria-label="Delete"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/></svg></button>
+        </div>
+      </div>
+
+      <div id="ed-stage" class="ed-stage">
+        <div id="ed-page" class="ed-page">
+          <div id="ed-items" class="ed-items"></div>
+          <div id="ed-sel" class="sel-box" hidden>
+            <span class="h" data-h="nw"></span><span class="h" data-h="n"></span><span class="h" data-h="ne"></span>
+            <span class="h" data-h="e"></span><span class="h" data-h="se"></span><span class="h" data-h="s"></span>
+            <span class="h" data-h="sw"></span><span class="h" data-h="w"></span>
+          </div>
+        </div>
+      </div>
+      <input id="ed-image-input" type="file" accept="image/*" multiple hidden />
+    </section>
 
     <dialog id="export-dialog" class="dialog">
       <h2>Export PDF</h2>
@@ -42,6 +142,7 @@
         <div class="bar"><span></span></div>
         <span class="ptext"></span>
       </div>
+      <p id="export-warn" class="warn" hidden>Some characters in your text boxes aren't covered by the built-in PDF fonts and were replaced with “?”.</p>
       <p class="hint">Compressed options turn pages into images, so text can't be selected or searched.</p>
       <div class="dialog-actions">
         <button type="button" id="export-cancel" class="btn ghost">Cancel</button>
