@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>PDF Tools</title>
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><rect x='4' y='2' width='16' height='20' rx='3' fill='%234f46e5'/></svg>" />
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="brand">PDF Tools</div>
+      <div class="actions">
+        <span id="status" class="status"></span>
+        <button id="add-btn" class="btn" hidden>Add PDFs</button>
+        <button id="clear-btn" class="btn ghost" hidden>Clear</button>
+        <button id="export-btn" class="btn primary" hidden>Export PDF</button>
+      </div>
+    </header>
+
+    <main>
+      <section id="dropzone" class="dropzone">
+        <div class="dz-inner">
+          <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M12 17v-6"/><path d="m9 14 3-3 3 3"/></svg>
+          <h1>Drop PDFs here</h1>
+          <p>or <button id="browse-btn" class="link">browse files</button></p>
+          <p class="hint">Merge, reorder and remove pages. Everything stays on your device.</p>
+        </div>
+      </section>
+
+      <section id="workspace" hidden>
+        <div id="files" class="files"></div>
+        <p class="hint center">Drag pages to reorder · Click to select, Shift-click for a range · <kbd>Del</kbd> removes selected</p>
+        <div id="grid" class="grid"></div>
+      </section>
+    </main>
+
+    <dialog id="export-dialog" class="dialog">
+      <h2>Export PDF</h2>
+      <p id="export-sub" class="sub"></p>
+      <div id="export-options" class="options" role="radiogroup" aria-label="Quality"></div>
+      <div id="export-progress" class="progress">
+        <div class="bar"><span></span></div>
+        <span class="ptext"></span>
+      </div>
+      <p class="hint">Compressed options turn pages into images, so text can't be selected or searched.</p>
+      <div class="dialog-actions">
+        <button type="button" id="export-cancel" class="btn ghost">Cancel</button>
+        <button type="button" id="export-download" class="btn primary">Download</button>
+      </div>
+    </dialog>
+
+    <div id="toast" class="toast" hidden></div>
+    <div id="drop-overlay" class="drop-overlay" hidden><span>Drop to add PDFs</span></div>
+    <input id="file-input" type="file" accept="application/pdf,.pdf" multiple hidden />
+
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
