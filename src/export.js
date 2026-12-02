@@ -8,11 +8,12 @@ import {
 import * as pdfjs from 'pdfjs-dist';
 import { imageStore, wrapText, baselineOffset, pdfFontName, sanitizeText, hasUnsupportedChars } from './items.js';
 
-// Compressed levels re-render every page as a JPEG at the given resolution
+// Compressed levels re-render every page as a JPEG at the given resolution.
+// Display names live in i18n.js under quality.<id>.
 export const LEVELS = [
-  { id: 'high', name: 'High', desc: 'Sharp, good for printing', dpi: 150, quality: 0.8 },
-  { id: 'medium', name: 'Medium', desc: 'Good for screens and email', dpi: 110, quality: 0.7 },
-  { id: 'low', name: 'Low', desc: 'Smallest file, readable on screen', dpi: 72, quality: 0.5 },
+  { id: 'high', dpi: 150, quality: 0.8 },
+  { id: 'medium', dpi: 110, quality: 0.7 },
+  { id: 'low', dpi: 72, quality: 0.5 },
 ];
 
 const MAX_SIDE = 4000; // cap canvas size for very large pages

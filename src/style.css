@@ -52,9 +52,37 @@ button { font: inherit; cursor: pointer; }
   backdrop-filter: blur(8px);
   border-bottom: 1px solid var(--border);
 }
-.brand { font-weight: 600; letter-spacing: -0.01em; }
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border: none;
+  background: none;
+  color: var(--text);
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  padding: 6px 8px;
+  margin-inline-start: -8px;
+  border-radius: 8px;
+  cursor: default;
+}
+.brand .back-icon { display: none; color: var(--muted); }
+.brand.can-go-home { cursor: pointer; }
+.brand.can-go-home .back-icon { display: block; }
+.brand.can-go-home:hover { background: var(--surface); }
+.brand.can-go-home:hover .back-icon { color: var(--text); }
+.brand:focus-visible { outline: 2px solid var(--accent); }
+
 .actions { display: flex; align-items: center; gap: 8px; }
-.status { color: var(--muted); font-size: 14px; margin-right: 4px; }
+.status { color: var(--muted); font-size: 14px; margin-inline-end: 4px; }
+
+.lang { display: inline-flex; align-items: center; gap: 4px; color: var(--muted); margin-inline-start: 4px; }
+.lang select { height: 32px; padding: 4px 6px; font-size: 13px; }
+
+/* Directional icons (chevrons, undo/redo) mirror in right-to-left layouts */
+[dir="rtl"] .flip-rtl svg,
+[dir="rtl"] svg.flip-rtl { transform: scaleX(-1); }
 
 .btn {
   border: 1px solid var(--border);
@@ -151,7 +179,7 @@ select:focus-visible, input[type="number"]:focus-visible { outline: 2px solid va
 .menu-wrap { position: relative; }
 .menu {
   position: absolute;
-  right: 0;
+  inset-inline-end: 0;
   top: calc(100% + 6px);
   z-index: 15;
   min-width: 260px;
@@ -194,7 +222,8 @@ kbd {
   align-items: center;
   gap: 8px;
   max-width: 320px;
-  padding: 5px 6px 5px 10px;
+  padding-block: 5px;
+  padding-inline: 10px 6px;
   border: 1px solid var(--border);
   background: var(--surface);
   border-radius: 999px;
@@ -269,7 +298,7 @@ kbd {
 .page-btn {
   position: absolute;
   top: 4px;
-  right: 4px;
+  inset-inline-end: 4px;
   width: 28px;
   height: 28px;
   border-radius: 50%;
@@ -283,7 +312,7 @@ kbd {
   transition: opacity 0.15s, color 0.15s;
   box-shadow: 0 1px 3px rgb(0 0 0 / 0.1);
 }
-.page-btn.edit { right: auto; left: 4px; }
+.page-btn.edit { inset-inline-end: auto; inset-inline-start: 4px; }
 .page:hover .page-btn, .page.selected .page-btn { opacity: 1; }
 .remove:hover { color: var(--danger); border-color: var(--danger); }
 .edit:hover { color: var(--accent); border-color: var(--accent); }
@@ -301,7 +330,8 @@ kbd {
   display: flex;
   align-items: center;
   gap: 14px;
-  padding: 10px 14px 10px 16px;
+  padding-block: 10px;
+  padding-inline: 16px 14px;
   background: var(--text);
   color: var(--bg);
   border-radius: 10px;
@@ -350,7 +380,7 @@ kbd {
 .option .text { flex: 1; min-width: 0; }
 .option .name { font-weight: 500; font-size: 14px; }
 .option .desc { color: var(--muted); font-size: 12px; margin-top: 2px; }
-.option .size { text-align: right; font-size: 14px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.option .size { text-align: end; font-size: 14px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .option .delta { display: block; font-size: 11px; color: var(--muted); }
 .option .delta.smaller { color: #16a34a; }
 .option .pending {
@@ -413,7 +443,7 @@ body.editor-open { overflow: hidden; }
 .ed-props { min-height: 50px; flex-wrap: wrap; }
 .ed-group, .props-group, .btn-row { display: flex; align-items: center; gap: 6px; }
 .props-group { gap: 8px; flex-wrap: wrap; }
-.props-group.end { margin-left: auto; }
+.props-group.end { margin-inline-start: auto; }
 .props-group.hint { margin: 0; }
 .btn-row { gap: 2px; }
 .ed-pageno { font-size: 14px; color: var(--muted); min-width: 96px; text-align: center; font-variant-numeric: tabular-nums; }
@@ -451,7 +481,7 @@ body.editor-open { overflow: hidden; }
 }
 .zoom-label:hover { background: var(--bg); }
 
-#p-font { width: 96px; }
+#p-font { min-width: 96px; }
 #p-size { width: 64px; }
 .color {
   display: inline-grid;
@@ -472,6 +502,8 @@ body.editor-open { overflow: hidden; }
   display: flex;
   overflow: auto;
   padding: 32px;
+  /* The page is laid out in PDF coordinates (x to the right) in every language */
+  direction: ltr;
 }
 .ed-page {
   position: relative;
@@ -555,7 +587,7 @@ body.editor-open { overflow: hidden; }
 @media (max-width: 900px) {
   .ed-bar { flex-wrap: wrap; }
   .ed-pageno { min-width: 0; }
-  .props-group.end { margin-left: 0; }
+  .props-group.end { margin-inline-start: 0; }
 }
 
 @media (max-width: 600px) {
@@ -563,5 +595,6 @@ body.editor-open { overflow: hidden; }
   .topbar { padding: 10px 16px; }
   main { padding: 16px; }
   .grid { grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 10px; }
-  #clear-btn { display: none !important; }
+  .actions { gap: 6px; }
+  .lang svg { display: none; }
 }

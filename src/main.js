@@ -1,4 +1,5 @@
 import './style.css';
+import { t, LANGS, getLang, setLang, onLangChange } from './i18n.js';
 import * as pdfjs from 'pdfjs-dist';
 import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import Sortable from 'sortablejs';
@@ -26,7 +27,9 @@ const els = {
   pageMenu: $('page-menu'),
   blankSize: $('blank-size'),
   blankBtn: $('blank-btn'),
-  clear: $('clear-btn'),
+  home: $('home-btn'),
+  lang: $('lang-select'),
+  confirm: $('confirm-dialog'),
   exportBtn: $('export-btn'),
   status: $('status'),
   toast: $('toast'),
@@ -64,11 +67,11 @@ async function addFiles(fileList) {
     (f) => f.type === 'application/pdf' || f.name.toLowerCase().endsWith('.pdf'),
   );
   if (!files.length) {
-    showToast('Only PDF files can be added here — open a page in the editor to add images');
+    showToast(t('toast.onlyPdf'));
     return;
   }
 
-  setBusy(true, 'Loading…');
+  setBusy(true, t('status.loading'));
   const failed = [];
   for (const file of files) {
     try {
@@ -92,7 +95,7 @@ async function addFiles(fileList) {
     }
   }
   setBusy(false);
-  if (failed.length) showToast(`Couldn't open ${failed.join(', ')}`);
+  if (failed.length) showToast(t('toast.couldntOpen', { names: failed.join(', ') }));
   render();
 }
 
@@ -132,7 +135,7 @@ function addBlankPage(size) {
 function buildPageMenu() {
   const title = document.createElement('div');
   title.className = 'menu-title';
-  title.textContent = 'Insert blank page';
+  title.textContent = t('menu.insertBlank');
   const rows = PAGE_SIZES.map((s) => {
     const row = document.createElement('div');
     row.className = 'menu-row';
@@ -141,9 +144,10 @@ function buildPageMenu() {
       const btn = document.createElement('button');
       btn.className = 'menu-btn';
       btn.setAttribute('role', 'menuitem');
-      btn.title = `${s.name} ${orientation}`;
+      const label = t(`orient.${orientation}`);
+      btn.title = t('menu.sizeTitle', { size: s.name, orientation: label });
       const [w, h] = orientation === 'portrait' ? [10, 14] : [14, 10];
-      btn.innerHTML = `<svg width="16" height="16" viewBox="0 0 16 16"><rect x="${(16 - w) / 2}" y="${(16 - h) / 2}" width="${w}" height="${h}" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.4"/></svg>${orientation === 'portrait' ? 'Portrait' : 'Landscape'}`;
+      btn.innerHTML = `<svg width="16" height="16" viewBox="0 0 16 16"><rect x="${(16 - w) / 2}" y="${(16 - h) / 2}" width="${w}" height="${h}" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.4"/></svg>${label}`;
       btn.onclick = () => {
         closePageMenu();
         addBlankPage(sizeFor(s.id, orientation));
@@ -205,7 +209,7 @@ async function renderThumb(el) {
     el.querySelector('.thumb').replaceChildren(canvas);
   } catch (err) {
     console.error(err);
-    el.querySelector('.thumb').textContent = 'Preview unavailable';
+    el.querySelector('.thumb').textContent = t('page.previewUnavailable');
   }
 }
 
@@ -214,15 +218,14 @@ function createPageEl(p) {
   const el = document.createElement('div');
   el.className = 'page';
   el.dataset.key = p.key;
-  el.title = doc ? `${doc.name} — page ${p.index + 1}` : 'Blank page';
   el._page = p;
   el.innerHTML = `
     <div class="thumb"><div class="placeholder"></div></div>
     <div class="meta"><span class="dot" style="background:${doc ? doc.color : BLANK_COLOR}"></span><span class="label"></span></div>
-    <button class="edit page-btn" aria-label="Edit page" title="Edit page (or double-click)">
+    <button class="edit page-btn">
       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></svg>
     </button>
-    <button class="remove page-btn" aria-label="Remove page" title="Remove page">
+    <button class="remove page-btn">
       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
     </button>`;
   thumbObserver.observe(el);
@@ -238,11 +241,25 @@ function getPageEl(p) {
   return el;
 }
 
+// Text on a cached page element, refreshed on every render so it follows the language
+function labelPageEl(el, p) {
+  const doc = docs.get(p.docId);
+  el.title = doc ? t('page.title', { name: doc.name, n: p.index + 1 }) : t('page.blank');
+  const edit = el.querySelector('.edit');
+  edit.title = t('page.editTitle');
+  edit.setAttribute('aria-label', t('page.edit'));
+  const remove = el.querySelector('.remove');
+  remove.title = t('page.remove');
+  remove.setAttribute('aria-label', t('page.remove'));
+}
+
 function render() {
   const hasPages = pages.length > 0;
   els.empty.hidden = hasPages;
   els.workspace.hidden = !hasPages;
-  els.add.hidden = els.addPage.hidden = els.clear.hidden = els.exportBtn.hidden = !hasPages;
+  els.add.hidden = els.addPage.hidden = els.exportBtn.hidden = !hasPages;
+  els.home.classList.toggle('can-go-home', hasPages);
+  els.home.title = hasPages ? t('home.title') : '';
   if (!hasPages) closePageMenu();
 
   // Drop selection entries for pages that no longer exist
@@ -254,6 +271,7 @@ function render() {
       const el = getPageEl(p);
       el.classList.toggle('selected', selected.has(p.key));
       el.querySelector('.label').textContent = `${i + 1}`;
+      labelPageEl(el, p);
       return el;
     }),
   );
@@ -277,13 +295,18 @@ function renderFileChips() {
         chip.innerHTML = `
           <span class="dot" style="background:${d.color}"></span>
           <span class="name"></span>
-          <span class="count">${n === d.pageCount ? n : `${n}/${d.pageCount}`} p</span>
-          <button aria-label="Remove file" title="Remove all pages from this file">
+          <span class="count"></span>
+          <button>
             <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
           </button>`;
         chip.querySelector('.name').textContent = d.name;
-        chip.querySelector('button').onclick = () => {
-          removePages((p) => p.docId === d.id, `Removed ${d.name}`);
+        chip.querySelector('.count').textContent =
+          n === d.pageCount ? t('file.count', { n }) : t('file.countPartial', { n, total: d.pageCount });
+        const btn = chip.querySelector('button');
+        btn.title = t('file.removeTitle');
+        btn.setAttribute('aria-label', t('file.remove'));
+        btn.onclick = () => {
+          removePages((p) => p.docId === d.id, t('toast.removedFile', { name: d.name }));
         };
         return chip;
       }),
@@ -296,9 +319,7 @@ function updateStatus() {
     return;
   }
   const s = selected.size;
-  els.status.textContent = s
-    ? `${s} selected`
-    : `${pages.length} page${pages.length === 1 ? '' : 's'}`;
+  els.status.textContent = s ? t('status.selected', { n: s }) : t('pages.count', { n: pages.length });
 }
 
 function setBusy(busy, label) {
@@ -338,8 +359,8 @@ function removePages(predicate, message) {
   undoSnapshot = before;
   pages = after;
   render();
-  showToast(message || `Removed ${removed} page${removed === 1 ? '' : 's'}`, {
-    label: 'Undo',
+  showToast(message || t('toast.pagesRemoved', { n: removed }), {
+    label: t('toast.undo'),
     onClick: undo,
   });
 }
@@ -407,7 +428,7 @@ els.grid.addEventListener('click', (e) => {
       const keys = new Set(selected);
       removePages((p) => keys.has(p.key));
     } else {
-      removePages((p) => p.key === key, 'Page removed');
+      removePages((p) => p.key === key, t('toast.pageRemoved'));
     }
     return;
   }
@@ -421,10 +442,7 @@ els.grid.addEventListener('dblclick', (e) => {
 
 /* ---------- Export ---------- */
 
-const QUALITIES = [
-  { id: 'original', name: 'Original', desc: 'Lossless — keeps selectable text and links' },
-  ...LEVELS,
-];
+const QUALITIES = [{ id: 'original' }, ...LEVELS];
 
 // Builds every quality for the current pages. A finished job stays cached
 // until the page order or any page content changes, so reopening the dialog is instant.
@@ -493,14 +511,14 @@ function openExportDialog() {
     exportJob = startExportJob();
   }
 
-  els.dialogSub.textContent = `${pages.length} page${pages.length === 1 ? '' : 's'} · choose a quality`;
+  els.dialogSub.textContent = t('export.sub', { pages: t('pages.count', { n: pages.length }) });
   els.options.replaceChildren(
     ...QUALITIES.map((q, i) => {
       const label = document.createElement('label');
       label.className = 'option';
       label.innerHTML = `
         <input type="radio" name="quality" value="${q.id}" ${i === 0 ? 'checked' : ''} />
-        <div class="text"><div class="name">${q.name}</div><div class="desc">${q.desc}</div></div>
+        <div class="text"><div class="name">${t(`quality.${q.id}`)}</div><div class="desc">${t(`quality.${q.id}.desc`)}</div></div>
         <div class="size" data-size="${q.id}"></div>`;
       return label;
     }),
@@ -527,13 +545,13 @@ function updateExportDialog() {
         const pct = Math.round((1 - bytes.length / original) * 100);
         delta = pct > 0
           ? `<span class="delta smaller">−${pct}%</span>`
-          : `<span class="delta">larger than original</span>`;
+          : `<span class="delta">${t('export.larger')}</span>`;
       }
-      cell.innerHTML = `${formatBytes(bytes.length)}${delta}`;
+      cell.innerHTML = `<bdi>${formatBytes(bytes.length)}</bdi>${delta}`;
     } else if (job.errors[q.id]) {
-      cell.textContent = 'Unavailable';
+      cell.textContent = t('export.unavailable');
     } else {
-      cell.innerHTML = '<span class="pending" aria-label="Calculating"></span>';
+      cell.innerHTML = `<span class="pending" aria-label="${t('export.calculating')}"></span>`;
     }
   }
 
@@ -541,11 +559,11 @@ function updateExportDialog() {
   const compressedReady = LEVELS.every((l) => job.bytes[l.id] || job.errors[l.id]);
   els.progress.hidden = compressedReady;
   els.progress.querySelector('.bar span').style.width = `${(job.done / job.total) * 100}%`;
-  els.progress.querySelector('.ptext').textContent = `Calculating sizes… ${job.done}/${job.total}`;
+  els.progress.querySelector('.ptext').textContent = t('export.progress', { done: job.done, total: job.total });
 
   const q = selectedQuality();
   els.download.disabled = !job.bytes[q];
-  els.download.textContent = job.bytes[q] || job.errors[q] ? 'Download' : 'Preparing…';
+  els.download.textContent = job.bytes[q] || job.errors[q] ? t('export.download') : t('export.preparing');
 }
 
 function downloadSelected() {
@@ -553,7 +571,7 @@ function downloadSelected() {
   if (!bytes) return;
   download(bytes, exportName());
   els.dialog.close();
-  showToast('PDF exported');
+  showToast(t('toast.exported'));
 }
 
 function exportName() {
@@ -633,12 +651,31 @@ els.exportBtn.addEventListener('click', openExportDialog);
 els.options.addEventListener('change', updateExportDialog);
 els.download.addEventListener('click', downloadSelected);
 els.cancel.addEventListener('click', () => els.dialog.close());
-els.dialog.addEventListener('click', (e) => {
-  if (e.target === els.dialog) els.dialog.close(); // backdrop click
-});
+for (const d of [els.dialog, els.confirm]) {
+  d.addEventListener('click', (e) => {
+    if (e.target === d) d.close(); // backdrop click
+  });
+}
 // Stop rendering in the background if the dialog is closed before sizes are ready
 els.dialog.addEventListener('close', cancelExportJob);
-els.clear.addEventListener('click', () => {
+
+// Back to the start screen. Asks first unless there is nothing to lose
+// (e.g. a single untouched blank page).
+function goHome() {
+  if (!pages.length) return;
+  const hasWork = pages.some((p) => p.docId != null || p.items.length);
+  if (hasWork) els.confirm.showModal();
+  else startOver();
+}
+
+els.home.addEventListener('click', goHome);
+$('confirm-cancel').addEventListener('click', () => els.confirm.close());
+$('confirm-ok').addEventListener('click', () => {
+  els.confirm.close();
+  startOver();
+});
+
+function startOver() {
   cancelExportJob();
   for (const d of docs.values()) d.pdf.destroy();
   docs.clear();
@@ -650,6 +687,31 @@ els.clear.addEventListener('click', () => {
   editor.reset();
   hideToast();
   render();
+}
+
+/* ---------- Language ---------- */
+
+els.lang.replaceChildren(
+  ...LANGS.map((l) => {
+    const o = document.createElement('option');
+    o.value = l.id;
+    o.textContent = l.label;
+    o.lang = l.id;
+    return o;
+  }),
+);
+els.lang.value = getLang();
+els.lang.addEventListener('change', () => setLang(els.lang.value));
+
+onLangChange(() => {
+  els.lang.value = getLang();
+  buildPageMenu();
+  editor.refreshLanguage();
+  render();
+  for (const el of els.grid.querySelectorAll('.page')) {
+    // Failed previews show a message in the old language
+    if (!el.querySelector('canvas, .placeholder')) renderThumb(el);
+  }
 });
 
 document.addEventListener('keydown', (e) => {
@@ -657,7 +719,7 @@ document.addEventListener('keydown', (e) => {
     closePageMenu();
     return;
   }
-  if (editor.isOpen() || !pages.length || els.dialog.open || e.target.closest('input, textarea, select')) return;
+  if (editor.isOpen() || !pages.length || document.querySelector('dialog[open]') || e.target.closest('input, textarea, select')) return;
   const mod = e.ctrlKey || e.metaKey;
   if ((e.key === 'Delete' || e.key === 'Backspace') && selected.size) {
     e.preventDefault();
@@ -688,7 +750,7 @@ window.addEventListener('dragenter', (e) => {
   if (!isFileDrag(e)) return;
   e.preventDefault();
   if (dragDepth++ === 0) {
-    els.overlay.querySelector('span').textContent = editor.isOpen() ? 'Drop to add images to this page' : 'Drop to add PDFs';
+    els.overlay.querySelector('span').textContent = editor.isOpen() ? t('drop.images') : t('drop.pdfs');
     els.overlay.hidden = false;
   }
 });

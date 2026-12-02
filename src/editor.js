@@ -9,6 +9,7 @@ import {
   loadImage,
   initialImageBox,
 } from './items.js';
+import { t } from './i18n.js';
 
 const PX_PER_PT = 96 / 72; // 100% zoom = real size on screen
 const MIN_ZOOM = 0.2;
@@ -50,15 +51,20 @@ export function createEditor(ctx) {
     align: [...root.querySelectorAll('[data-align]')],
   };
 
-  P.font.replaceChildren(
-    ...Object.entries(FONTS).map(([id, f]) => {
-      const o = document.createElement('option');
-      o.value = id;
-      o.textContent = f.label;
-      o.style.fontFamily = f.css;
-      return o;
-    }),
-  );
+  function buildFontOptions() {
+    const value = P.font.value;
+    P.font.replaceChildren(
+      ...Object.entries(FONTS).map(([id, f]) => {
+        const o = document.createElement('option');
+        o.value = id;
+        o.textContent = t(`font.${id}`);
+        o.style.fontFamily = f.css;
+        return o;
+      }),
+    );
+    if (value) P.font.value = value;
+  }
+  buildFontOptions();
 
   let page = null;
   let zoom = 1;
@@ -70,9 +76,6 @@ export function createEditor(ctx) {
   let lastPush = { key: null, page: null, t: 0 };
   const edited = new Set();
   let textDefaults = { font: 'sans', size: 16, bold: false, italic: false, underline: false, color: '#18181b', align: 'left' };
-
-  const emptyHint = $('props-empty').textContent;
-  const PLACE_HINT = 'Click on the page where the text box should go, or drag across to set its width too. Esc cancels.';
 
   const isOpen = () => !root.hidden;
   const findItem = (id) => page?.items.find((i) => i.id === id);
@@ -466,7 +469,7 @@ export function createEditor(ctx) {
         loaded.push(await loadImage(f));
       } catch (err) {
         console.error(err);
-        ctx.toast(`Couldn't read ${f.name}`);
+        ctx.toast(t('ed.couldntRead', { name: f.name }));
       }
     }
     if (!loaded.length || !page) return true;
@@ -572,7 +575,7 @@ export function createEditor(ctx) {
     ta.className = 'txt-edit';
     ta.value = it.text;
     ta.rows = 1;
-    ta.placeholder = 'Type here';
+    ta.placeholder = t('ed.typeHere');
     el.classList.add('editing');
     el.append(ta);
     applyTextStyle(ta, it);
@@ -637,7 +640,7 @@ export function createEditor(ctx) {
   function updateProps() {
     if (!page) return;
     const it = selected();
-    $('props-empty').textContent = placing ? PLACE_HINT : emptyHint;
+    $('props-empty').textContent = placing ? t('ed.placeHint') : t('ed.emptyHint');
     $('props-empty').hidden = !!it;
     $('props-text').hidden = it?.type !== 'text';
     $('props-image').hidden = it?.type !== 'image';
@@ -659,7 +662,7 @@ export function createEditor(ctx) {
     }
     const pages = ctx.getPages();
     const idx = pages.indexOf(page);
-    $('ed-pageno').textContent = `Page ${idx + 1} of ${pages.length}`;
+    $('ed-pageno').textContent = t('ed.pageNo', { n: idx + 1, total: pages.length });
     $('ed-prev').disabled = idx <= 0;
     $('ed-next').disabled = idx >= pages.length - 1;
     const h = history.get(page.key);
@@ -915,7 +918,7 @@ export function createEditor(ctx) {
     const inside = clientX >= r.left && clientX <= r.right && clientY >= r.top && clientY <= r.bottom;
     const at = inside ? { x: (clientX - r.left) / zoom, y: (clientY - r.top) / zoom } : null;
     addImages(files, at).then((ok) => {
-      if (!ok) ctx.toast('Only images can be added to a page');
+      if (!ok) ctx.toast(t('ed.onlyImages'));
     });
   }
 
@@ -923,5 +926,13 @@ export function createEditor(ctx) {
     history.clear();
   }
 
-  return { open, close, isOpen, handleDrop, reset };
+  // Static labels are handled by translateDom; this refreshes the generated ones
+  function refreshLanguage() {
+    buildFontOptions();
+    const ta = layer.querySelector('textarea');
+    if (ta) ta.placeholder = t('ed.typeHere');
+    updateProps();
+  }
+
+  return { open, close, isOpen, handleDrop, reset, refreshLanguage };
 }
